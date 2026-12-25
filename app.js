@@ -28,6 +28,8 @@ let saved = {};
 try { saved = JSON.parse(localStorage.getItem('tempo-settings') || '{}'); } catch { saved = {}; }
 const state = { ...defaults, ...saved, playing: false, currentBeat: 0 };
 let audioContext;
+let audioOutput;
+let silenceSource;
 let timerId;
 let nextNoteTime = 0;
 let tapTimes = [];
@@ -111,20 +113,34 @@ function renderBeats() {
 function ensureAudio() {
   if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
   if (audioContext.state === 'suspended') audioContext.resume();
+  audioOutput = audioContext.createGain();
+  updateAudioVolume();
+  audioOutput.connect(audioContext.destination);
+
+  // Keep the output connected between clicks while the metronome is running.
+  silenceSource = audioContext.createConstantSource();
+  silenceSource.offset.value = 0;
+  silenceSource.connect(audioOutput);
+  silenceSource.start();
+}
+
+function updateAudioVolume() {
+  if (audioOutput) audioOutput.gain.value = state.sound ? state.volume : 0;
 }
 
 function scheduleClick(time, level, subdivisionIndex) {
-  if (!state.sound || level === 0) return;
+  if (level === 0) return;
   const oscillator = audioContext.createOscillator();
   const gain = audioContext.createGain();
   const isSubdivision = subdivisionIndex > 0;
   oscillator.frequency.value = isSubdivision ? 620 : level === 2 ? 1180 : 880;
-  gain.gain.setValueAtTime(0.0001, time);
-  gain.gain.exponentialRampToValueAtTime(state.volume * (isSubdivision ? .16 : level === 2 ? .6 : .38), time + .002);
-  gain.gain.exponentialRampToValueAtTime(.0001, time + (isSubdivision ? .035 : .055));
-  oscillator.connect(gain).connect(audioContext.destination);
+  gain.gain.setValueAtTime(0, time);
+  gain.gain.linearRampToValueAtTime(1, time + .002);
+  gain.gain.setValueAtTime(1, time + .012);
+  gain.gain.linearRampToValueAtTime(0, time + .045);
+  oscillator.connect(gain).connect(audioOutput);
   oscillator.start(time);
-  oscillator.stop(time + .06);
+  oscillator.stop(time + .045);
 }
 
 function visualBeat(beatIndex, delay) {
@@ -171,6 +187,10 @@ function togglePlay() {
     requestWakeLock();
   } else {
     clearTimeout(timerId);
+    silenceSource.stop();
+    audioOutput.disconnect();
+    silenceSource = undefined;
+    audioOutput = undefined;
     document.querySelectorAll('.beat').forEach(beat => beat.classList.remove('current'));
     wakeLock?.release();
     wakeLock = undefined;
@@ -210,6 +230,7 @@ elements.play.addEventListener('click', togglePlay);
 elements.tap.addEventListener('click', tapTempo);
 elements.sound.addEventListener('click', () => {
   state.sound = !state.sound;
+  updateAudioVolume();
   elements.sound.classList.toggle('muted', !state.sound);
   elements.sound.setAttribute('aria-pressed', String(state.sound));
   elements.sound.setAttribute('aria-label', state.sound ? 'Disattiva suono' : 'Attiva suono');
@@ -226,7 +247,11 @@ elements.meter.addEventListener('change', event => { state.meter = Number(event.
 elements.settingsButton.addEventListener('click', () => openSettings(true));
 elements.closeSettings.addEventListener('click', () => openSettings(false));
 elements.scrim.addEventListener('click', () => openSettings(false));
-elements.volume.addEventListener('input', event => { state.volume = Number(event.target.value); save(); });
+elements.volume.addEventListener('input', event => {
+  state.volume = Number(event.target.value);
+  updateAudioVolume();
+  save();
+});
 elements.subdivision.addEventListener('change', event => { state.subdivision = Number(event.target.value); save(); });
 elements.flash.addEventListener('change', event => { state.flash = event.target.checked; save(); });
 

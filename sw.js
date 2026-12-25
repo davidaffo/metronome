@@ -1,4 +1,4 @@
-const CACHE = 'tempo-v2';
+const CACHE = 'metronome-v4';
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './manifest.webmanifest', './icons/icon.svg'];
 
 self.addEventListener('install', event => {

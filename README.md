@@ -1,4 +1,4 @@
-# Tempo
+# Metronome
 
 PWA mobile-first per un metronomo preciso, installabile e disponibile offline.
 

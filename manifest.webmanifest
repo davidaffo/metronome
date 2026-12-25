@@ -1,6 +1,6 @@
 {
-  "name": "Tempo — Metronomo",
-  "short_name": "Tempo",
+  "name": "Metronome",
+  "short_name": "Metronome",
   "description": "Metronomo preciso, semplice e utilizzabile offline.",
   "lang": "it",
   "start_url": "./",
